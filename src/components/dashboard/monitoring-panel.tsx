@@ -19,9 +19,15 @@ const EYE_ASPECT_RATIO_THRESHOLD = 0.25;
 const EYE_ASPECT_RATIO_CONSEC_FRAMES = 2;
 const MICROSLEEP_THRESHOLD_SECONDS = 2;
 
-// Indices for landmarks of the eyes
-const LEFT_EYE_INDICES = [362, 382, 381, 380, 373, 374, 390, 249, 263, 466, 388, 387, 386, 385, 384, 398];
-const RIGHT_EYE_INDICES = [33, 7, 163, 144, 145, 153, 154, 155, 133, 173, 157, 158, 159, 160, 161, 246];
+// Correct indices for landmarks of the eyes based on MediaPipe documentation
+// https://developers.google.com/mediapipe/solutions/vision/face_landmarker/index#face_landmarks
+const LEFT_EYE_INDICES = {
+  p1: 362, p2: 385, p3: 387, p4: 263, p5: 373, p6: 380,
+};
+const RIGHT_EYE_INDICES = {
+  p1: 33, p2: 160, p3: 158, p4: 133, p5: 153, p6: 144,
+};
+
 
 // Function to calculate the euclidean distance between two points
 const euclideanDistance = (p1: NormalizedLandmark, p2: NormalizedLandmark) => {
@@ -29,29 +35,16 @@ const euclideanDistance = (p1: NormalizedLandmark, p2: NormalizedLandmark) => {
 };
 
 // Function to calculate the Eye Aspect Ratio (EAR)
-const getEAR = (landmarks: NormalizedLandmark[], eyeIndices: number[]) => {
-  // Get the landmark points from the eyeIndices
-  // Vertical distances
-  const p1 = landmarks[eyeIndices[1]]; // Top-center
-  const p2 = landmarks[eyeIndices[5]]; // Top-center
-  const p3 = landmarks[eyeIndices[15-8]]; // Bottom-center
-  const p4 = landmarks[eyeIndices[13-8]]; // Bottom-center
-  
-  // Horizontal distance
-  const p5 = landmarks[eyeIndices[0]]; // Left corner
-  const p6 = landmarks[eyeIndices[8]]; // Right corner
+const getEAR = (landmarks: NormalizedLandmark[], eyeIndices: {p1: number, p2: number, p3: number, p4: number, p5: number, p6: number}) => {
+    // vertical distances
+    const v1 = euclideanDistance(landmarks[eyeIndices.p2], landmarks[eyeIndices.p6]);
+    const v2 = euclideanDistance(landmarks[eyeIndices.p3], landmarks[eyeIndices.p5]);
+    // horizontal distance
+    const h = euclideanDistance(landmarks[eyeIndices.p1], landmarks[eyeIndices.p4]);
 
-  if(!p1 || !p2 || !p3 || !p4 || !p5 || !p6) return 0;
-
-  const v1 = euclideanDistance(p1, p4);
-  const v2 = euclideanDistance(p2, p3);
-  
-  // horizontal distance
-  const h = euclideanDistance(p5, p6);
-  
-  if (h === 0) return 0;
-  
-  return (v1 + v2) / (2 * h);
+    if (h === 0) return 0;
+    
+    return (v1 + v2) / (2 * h);
 };
 
 interface MonitoringPanelProps {
@@ -143,7 +136,7 @@ export default function MonitoringPanel({ isMonitoring, isBatterySaver, onBlinks
         const eyeClosedDuration = (performance.now() - eyeClosedStartTime.current) / 1000;
         if (eyeClosedDuration > MICROSLEEP_THRESHOLD_SECONDS) {
           propsRef.current.onFatigueEvent(Math.round(eyeClosedDuration));
-          eyeClosedStartTime.current = null;
+          eyeClosedStartTime.current = null; // Reset after firing
         }
       }
   
