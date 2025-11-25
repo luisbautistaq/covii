@@ -3,9 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Camera } from "lucide-react";
+import { Camera, Loader2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import { Alert, AlertDescription, AlertTitle } from "../ui/alert";
 
 interface MonitoringPanelProps {
   isMonitoring: boolean;
@@ -17,29 +16,49 @@ export default function MonitoringPanel({ isMonitoring }: MonitoringPanelProps) 
   const { toast } = useToast();
 
   useEffect(() => {
+    let isCancelled = false;
+
     const getCameraPermission = async () => {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        if (!isCancelled) {
+          setHasCameraPermission(false);
+          toast({
+            variant: "destructive",
+            title: "Cámara no soportada",
+            description: "Tu navegador no soporta el acceso a la cámara.",
+          });
+        }
+        return;
+      }
+
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ video: true });
-        setHasCameraPermission(true);
-
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
+        if (!isCancelled) {
+          setHasCameraPermission(true);
+          if (videoRef.current) {
+            videoRef.current.srcObject = stream;
+          }
+        } else {
+          // If component unmounted while getting permission, stop the stream.
+          stream.getTracks().forEach(track => track.stop());
         }
       } catch (error) {
         console.error("Error accessing camera:", error);
-        setHasCameraPermission(false);
-        toast({
-          variant: "destructive",
-          title: "Acceso a la cámara denegado",
-          description: "Por favor, habilita los permisos de la cámara en tu navegador.",
-        });
+        if (!isCancelled) {
+          setHasCameraPermission(false);
+          toast({
+            variant: "destructive",
+            title: "Acceso a la cámara denegado",
+            description: "Por favor, habilita los permisos de la cámara en tu navegador.",
+          });
+        }
       }
     };
 
     if (isMonitoring) {
+      setHasCameraPermission(null); // Reset state while loading
       getCameraPermission();
     } else {
-      // Stop the camera stream when monitoring is turned off
       if (videoRef.current && videoRef.current.srcObject) {
         const stream = videoRef.current.srcObject as MediaStream;
         stream.getTracks().forEach(track => track.stop());
@@ -47,14 +66,15 @@ export default function MonitoringPanel({ isMonitoring }: MonitoringPanelProps) 
       }
       setHasCameraPermission(null);
     }
-    
-    // Cleanup function to stop tracks when component unmounts or isMonitoring becomes false
+
     return () => {
-        if (videoRef.current && videoRef.current.srcObject) {
-            const stream = videoRef.current.srcObject as MediaStream;
-            stream.getTracks().forEach(track => track.stop());
-        }
-    }
+      isCancelled = true;
+      if (videoRef.current && videoRef.current.srcObject) {
+        const stream = videoRef.current.srcObject as MediaStream;
+        stream.getTracks().forEach(track => track.stop());
+        videoRef.current.srcObject = null;
+      }
+    };
   }, [isMonitoring, toast]);
 
   return (
@@ -82,7 +102,7 @@ export default function MonitoringPanel({ isMonitoring }: MonitoringPanelProps) 
               )}
                {hasCameraPermission === null && (
                  <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-muted-foreground">
-                    <Camera className="h-16 w-16" />
+                    <Loader2 className="h-12 w-12 animate-spin" />
                     <p>Iniciando cámara...</p>
                 </div>
               )}
