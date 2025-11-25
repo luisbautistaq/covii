@@ -9,7 +9,7 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import type { FatigueEvent } from "@/lib/types";
-import { AlertTriangle, Clock, Snooze } from "lucide-react";
+import { AlertTriangle, Clock, Bed } from "lucide-react";
 
 interface FatigueEventsTableProps {
   events: FatigueEvent[];
@@ -45,7 +45,7 @@ export default function FatigueEventsTable({ events }: FatigueEventsTableProps) 
                   </TableCell>
                   <TableCell className="text-right">
                     <Badge variant={event.totalMicrosleeps && event.totalMicrosleeps > 0 ? "destructive" : "default"}>
-                      <Snooze className="mr-1 h-3 w-3" />
+                      <Bed className="mr-1 h-3 w-3" />
                       {event.totalMicrosleeps}
                     </Badge>
                   </TableCell>
