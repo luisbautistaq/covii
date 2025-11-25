@@ -22,10 +22,10 @@ export default function DashboardPage() {
   const [showRestDialog, setShowRestDialog] = useState(false);
   const [fatigueAlertCount, setFatigueAlertCount] = useState(0);
 
-  // Dynamic stats
-  const [blinksPerMin, setBlinksPerMin] = useState(22);
-  const [microSleeps, setMicroSleeps] = useState(1);
-  const [drivingTime, setDrivingTime] = useState({ hours: 2, minutes: 34 });
+  // Stats from monitoring panel
+  const [blinksPerMin, setBlinksPerMin] = useState(0);
+  const [microSleeps, setMicroSleeps] = useState(0);
+  const [drivingTime, setDrivingTime] = useState({ hours: 0, minutes: 0 });
 
   const { toast } = useToast();
   const firestore = useFirestore();
@@ -34,9 +34,13 @@ export default function DashboardPage() {
   useEffect(() => {
     let interval: NodeJS.Timeout;
     if (isMonitoring) {
-      // Simulate real-time data updates
+      // Reset stats on start
+      setBlinksPerMin(0);
+      setMicroSleeps(0);
+      setDrivingTime({ hours: 0, minutes: 0 });
+
+      // Simulate driving time
       interval = setInterval(() => {
-        setBlinksPerMin(Math.floor(Math.random() * (25 - 15 + 1)) + 15);
         setDrivingTime(prev => {
           const newMinutes = prev.minutes + 1;
           if (newMinutes === 60) {
@@ -44,15 +48,9 @@ export default function DashboardPage() {
           }
           return { ...prev, minutes: newMinutes };
         });
-        // Occasionally trigger a microsleep
-        if (Math.random() < 0.05) {
-          setMicroSleeps(prev => prev + 1);
-          simulateFatigueEvent();
-        }
-      }, 5000); // Update every 5 seconds
+      }, 60000); // Update every minute
     }
     return () => clearInterval(interval);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isMonitoring]);
 
 
@@ -64,10 +62,16 @@ export default function DashboardPage() {
   };
 
   const simulateFatigueEvent = async () => {
+     if (!isMonitoring) return;
+    handleFatigueEvent(3); // Simulate a 3s microsleep
+  }
+
+  const handleFatigueEvent = async (durationInSeconds: number) => {
     if (!firestore || !user || !isMonitoring) return;
 
     setFatigueAlertCount(prev => prev + 1);
     setShowFatigueAlert(true);
+    setMicroSleeps(prev => prev + 1);
     
     try {
       const now = new Date();
@@ -75,7 +79,7 @@ export default function DashboardPage() {
         userId: user.uid,
         date: now.toLocaleDateString('es-ES'),
         time: now.toLocaleTimeString('es-ES'),
-        duration: `${Math.floor(Math.random() * 4) + 2}s`,
+        duration: `${durationInSeconds}s`,
         createdAt: serverTimestamp(),
       };
       await addDoc(collection(firestore, "fatigue-events"), eventData);
@@ -95,8 +99,8 @@ export default function DashboardPage() {
 
   const onAlertDismiss = () => {
     setShowFatigueAlert(false);
-    // Suggest rest after 3 alerts
-    if (fatigueAlertCount > 2) {
+    // Suggest rest after 2 alerts
+    if ((fatigueAlertCount + 1) > 2) {
       setShowRestDialog(true);
       setFatigueAlertCount(0); // Reset count after suggestion
     }
@@ -132,7 +136,12 @@ export default function DashboardPage() {
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="lg:col-span-2">
-          <MonitoringPanel isMonitoring={isMonitoring} />
+          <MonitoringPanel 
+            isMonitoring={isMonitoring} 
+            isBatterySaver={isBatterySaver}
+            onBlinksChange={setBlinksPerMin}
+            onFatigueEvent={handleFatigueEvent}
+          />
         </div>
         <div className="flex flex-col gap-6">
           <div className="grid grid-cols-2 gap-6 sm:grid-cols-2">

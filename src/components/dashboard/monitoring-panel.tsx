@@ -9,13 +9,44 @@ import {
   FaceLandmarker,
   FilesetResolver,
   DrawingUtils,
+  FaceLandmarkerResult,
+  NormalizedLandmark,
 } from "@mediapipe/tasks-vision";
+
+// --- Constants for EAR calculation and blink detection ---
+const EYE_ASPECT_RATIO_THRESHOLD = 0.25;
+const EYE_ASPECT_RATIO_CONSEC_FRAMES = 2;
+const MICROSLEEP_THRESHOLD_SECONDS = 2;
+
+// Indices for landmarks of the eyes
+const LEFT_EYE_INDICES = [362, 382, 381, 380, 373, 374, 390, 249, 263, 466, 388, 387, 386, 385, 384, 398];
+const RIGHT_EYE_INDICES = [33, 7, 163, 144, 145, 153, 154, 155, 133, 173, 157, 158, 159, 160, 161, 246];
+
+// Function to calculate the euclidean distance between two points
+const euclideanDistance = (p1: NormalizedLandmark, p2: NormalizedLandmark) => {
+  return Math.sqrt((p1.x - p2.x) ** 2 + (p1.y - p2.y) ** 2 + (p1.z - p2.z) ** 2);
+};
+
+// Function to calculate the Eye Aspect Ratio (EAR)
+const getEAR = (landmarks: NormalizedLandmark[], eyeIndices: number[]) => {
+  // vertical distances
+  const v1 = euclideanDistance(landmarks[eyeIndices[1]], landmarks[eyeIndices[7]]);
+  const v2 = euclideanDistance(landmarks[eyeIndices[2]], landmarks[eyeIndices[6]]);
+  const v3 = euclideanDistance(landmarks[eyeIndices[3]], landmarks[eyeIndices[5]]);
+  // horizontal distance
+  const h = euclideanDistance(landmarks[eyeIndices[0]], landmarks[eyeIndices[4]]);
+  return (v1 + v2 + v3) / (3 * h);
+};
+
 
 interface MonitoringPanelProps {
   isMonitoring: boolean;
+  isBatterySaver: boolean;
+  onBlinksChange: (blinks: number) => void;
+  onFatigueEvent: (durationInSeconds: number) => void;
 }
 
-export default function MonitoringPanel({ isMonitoring }: MonitoringPanelProps) {
+export default function MonitoringPanel({ isMonitoring, isBatterySaver, onBlinksChange, onFatigueEvent }: MonitoringPanelProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const animationFrameId = useRef<number | null>(null);
@@ -26,76 +57,89 @@ export default function MonitoringPanel({ isMonitoring }: MonitoringPanelProps) 
   const [isModelLoading, setIsModelLoading] = useState(true);
   const { toast } = useToast();
 
+  // Blink and microsleep detection state
+  const blinkCounter = useRef(0);
+  const frameCounter = useRef(0);
+  const eyeClosedStartTime = useRef<number | null>(null);
+  const lastBlinkResetTime = useRef(performance.now());
+
+
   const predictWebcam = useCallback(() => {
-    if (
-      !faceLandmarker.current ||
-      !videoRef.current ||
-      !canvasRef.current ||
-      videoRef.current.paused ||
-      videoRef.current.ended
-    ) {
+    if (!faceLandmarker.current || !videoRef.current || videoRef.current.paused || videoRef.current.ended) {
+      if (animationFrameId.current) cancelAnimationFrame(animationFrameId.current);
       return;
     }
 
     const video = videoRef.current;
-    const canvas = canvasRef.current;
-    const canvasCtx = canvas.getContext("2d");
-
-    if (!canvasCtx) {
-      animationFrameId.current = requestAnimationFrame(predictWebcam);
-      return;
-    }
-
+    const canvas = canvasRef.current!;
+    const canvasCtx = canvas.getContext("2d")!;
+    
+    // Set canvas dimensions
     if (video.videoWidth > 0 && (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight)) {
-        canvas.width = video.videoWidth;
-        canvas.height = video.videoHeight;
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
     }
     
     const startTimeMs = performance.now();
-    const results = faceLandmarker.current.detectForVideo(video, startTimeMs);
+    const results: FaceLandmarkerResult = faceLandmarker.current.detectForVideo(video, startTimeMs);
 
     canvasCtx.save();
     canvasCtx.clearRect(0, 0, canvas.width, canvas.height);
 
-    if (results.faceLandmarks) {
+    if (results.faceLandmarks && results.faceLandmarks.length > 0) {
+      const landmarks = results.faceLandmarks[0];
       const drawingUtils = new DrawingUtils(canvasCtx);
-      for (const landmarks of results.faceLandmarks) {
-        drawingUtils.drawConnectors(
-          landmarks,
-          FaceLandmarker.FACE_LANDMARKS_TESSELATION,
-          { color: "#C0C0C070", lineWidth: 1 }
-        );
-        drawingUtils.drawConnectors(
-          landmarks,
-          FaceLandmarker.FACE_LANDMARKS_RIGHT_EYE,
-          { color: "var(--color-primary)", lineWidth: 2 }
-        );
-        drawingUtils.drawConnectors(
-          landmarks,
-          FaceLandmarker.FACE_LANDMARKS_RIGHT_EYEBROW,
-          { color: "var(--color-primary)", lineWidth: 2 }
-        );
-        drawingUtils.drawConnectors(
-          landmarks,
-          FaceLandmarker.FACE_LANDMARKS_LEFT_EYE,
-          { color: "var(--color-accent)", lineWidth: 2 }
-        );
-        drawingUtils.drawConnectors(
-          landmarks,
-          FaceLandmarker.FACE_LANDMARKS_LEFT_EYEBROW,
-          { color: "var(--color-accent)", lineWidth: 2 }
-        );
-        drawingUtils.drawConnectors(
-          landmarks,
-          FaceLandmarker.FACE_LANDMARKS_FACE_OVAL,
-          { color: "#E0E0E0", lineWidth: 2 }
-        );
+
+      // Draw face mesh if not in battery saver mode
+      if (!isBatterySaver) {
+        drawingUtils.drawConnectors(landmarks, FaceLandmarker.FACE_LANDMARKS_TESSELATION, { color: "#C0C0C070", lineWidth: 1 });
+        drawingUtils.drawConnectors(landmarks, FaceLandmarker.FACE_LANDMARKS_RIGHT_EYE, { color: "var(--primary)", lineWidth: 2 });
+        drawingUtils.drawConnectors(landmarks, FaceLandmarker.FACE_LANDMARKS_LEFT_EYE, { color: "var(--accent)", lineWidth: 2 });
       }
+
+      // --- Blink and Microsleep Detection Logic ---
+      const leftEar = getEAR(landmarks, LEFT_EYE_INDICES.map(i => landmarks[i]));
+      const rightEar = getEAR(landmarks, RIGHT_EYE_INDICES.map(i => landmarks[i]));
+      const avgEar = (leftEar + rightEar) / 2.0;
+
+      if (avgEar < EYE_ASPECT_RATIO_THRESHOLD) {
+        frameCounter.current++;
+        if (eyeClosedStartTime.current === null) {
+          eyeClosedStartTime.current = performance.now();
+        }
+      } else {
+        if (frameCounter.current > EYE_ASPECT_RATIO_CONSEC_FRAMES) {
+          blinkCounter.current++;
+        }
+        frameCounter.current = 0;
+        eyeClosedStartTime.current = null;
+      }
+
+      // Check for microsleep
+      if (eyeClosedStartTime.current !== null) {
+        const eyeClosedDuration = (performance.now() - eyeClosedStartTime.current) / 1000;
+        if (eyeClosedDuration > MICROSLEEP_THRESHOLD_SECONDS) {
+          onFatigueEvent(Math.round(eyeClosedDuration));
+          // Reset timer to avoid multiple triggers for the same event
+          eyeClosedStartTime.current = null; 
+        }
+      }
+
+       // Update blinks per minute every 60 seconds
+       const currentTime = performance.now();
+       if ((currentTime - lastBlinkResetTime.current) / 1000 >= 60) {
+         onBlinksChange(blinkCounter.current);
+         blinkCounter.current = 0; // Reset for the next minute
+         lastBlinkResetTime.current = currentTime;
+       }
+
     }
     canvasCtx.restore();
 
     animationFrameId.current = requestAnimationFrame(predictWebcam);
-  }, []);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isBatterySaver, onFatigueEvent, onBlinksChange]);
+
 
   const createFaceLandmarker = useCallback(async () => {
     try {
@@ -129,19 +173,41 @@ export default function MonitoringPanel({ isMonitoring }: MonitoringPanelProps) 
     createFaceLandmarker();
   }, [createFaceLandmarker]);
 
-  useEffect(() => {
-    const enableCameraAndStartPrediction = async () => {
-      if (!navigator.mediaDevices?.getUserMedia || !isMonitoring || faceLandmarker.current === null) {
+  const stopPredictionAndCamera = useCallback(() => {
+    if (animationFrameId.current) {
+      cancelAnimationFrame(animationFrameId.current);
+      animationFrameId.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.pause();
+      if (videoRef.current.srcObject) {
+        (videoRef.current.srcObject as MediaStream).getTracks().forEach((track) => track.stop());
+      }
+      videoRef.current.srcObject = null;
+    }
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+    }
+    if (canvasRef.current) {
+      const canvasCtx = canvasRef.current.getContext("2d");
+      canvasCtx?.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height);
+    }
+  }, []);
+
+  const enableCameraAndStartPrediction = useCallback(async () => {
+      if (!navigator.mediaDevices?.getUserMedia || !isMonitoring || !faceLandmarker.current) {
         return;
       }
       
-      setHasCameraPermission(null);
+      setHasCameraPermission(null); // Reset permission state
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 480 } } });
         streamRef.current = stream;
         setHasCameraPermission(true);
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
+          // The 'playing' event will trigger the prediction loop
           videoRef.current.play();
         }
       } catch (error) {
@@ -153,56 +219,38 @@ export default function MonitoringPanel({ isMonitoring }: MonitoringPanelProps) 
           description: "Por favor, habilita los permisos de la cámara en tu navegador.",
         });
       }
-    };
+    }, [isMonitoring, toast]);
 
-    const stopPredictionAndCamera = () => {
-      if (animationFrameId.current) {
-        cancelAnimationFrame(animationFrameId.current);
-        animationFrameId.current = null;
-      }
-      if (videoRef.current) {
-        videoRef.current.pause();
-        videoRef.current.srcObject = null;
-      }
-      if (streamRef.current) {
-        streamRef.current.getTracks().forEach((track) => track.stop());
-        streamRef.current = null;
-      }
-      if (canvasRef.current) {
-        const canvasCtx = canvasRef.current.getContext("2d");
-        canvasCtx?.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height);
-      }
-    };
-    
+  useEffect(() => {
     if (isMonitoring && !isModelLoading) {
       enableCameraAndStartPrediction();
     } else {
       stopPredictionAndCamera();
-      if (!isMonitoring) {
+       if (!isMonitoring) {
         setHasCameraPermission(null);
       }
     }
-
+    // Cleanup on unmount
     return () => {
       stopPredictionAndCamera();
     };
-  }, [isMonitoring, isModelLoading, toast]);
+  }, [isMonitoring, isModelLoading, enableCameraAndStartPrediction, stopPredictionAndCamera]);
   
   useEffect(() => {
     const video = videoRef.current;
-    if (isMonitoring && video) {
-      const handlePlay = () => {
-        if (animationFrameId.current) {
-            cancelAnimationFrame(animationFrameId.current);
-        }
-        animationFrameId.current = requestAnimationFrame(predictWebcam);
-      };
-      
-      video.addEventListener('playing', handlePlay);
+    if (!video) return;
 
-      return () => video.removeEventListener('playing', handlePlay);
-    }
-  }, [isMonitoring, predictWebcam]);
+    const handlePlay = () => {
+      if (animationFrameId.current) {
+          cancelAnimationFrame(animationFrameId.current);
+      }
+      animationFrameId.current = requestAnimationFrame(predictWebcam);
+    };
+
+    video.addEventListener('playing', handlePlay);
+
+    return () => video.removeEventListener('playing', handlePlay);
+  }, [predictWebcam]);
   
   return (
     <Card className="h-full">
@@ -217,36 +265,39 @@ export default function MonitoringPanel({ isMonitoring }: MonitoringPanelProps) 
       </CardHeader>
       <CardContent>
         <div className="aspect-video w-full overflow-hidden rounded-md bg-muted">
-          {isMonitoring ? (
-            <div className="relative h-full w-full">
-              <video ref={videoRef} className="h-full w-full object-cover" autoPlay muted playsInline />
-              <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
-              {isModelLoading && (
-                 <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-muted-foreground bg-black/50">
-                    <Loader2 className="h-12 w-12 animate-spin text-white" />
-                    <p className="text-white">Cargando modelo de IA...</p>
-                </div>
-              )}
-              {hasCameraPermission === false && !isModelLoading &&(
-                <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/80 text-white">
-                    <Camera className="h-16 w-16 text-destructive" />
-                    <p className="font-semibold">Acceso a la cámara denegado</p>
-                    <p className="text-sm text-center">Por favor, habilita los permisos en tu navegador.</p>
-                </div>
-              )}
-               {hasCameraPermission === null && !isModelLoading && (
-                 <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-muted-foreground">
-                    <Loader2 className="h-12 w-12 animate-spin" />
-                    <p>Iniciando cámara...</p>
-                </div>
-              )}
-            </div>
-          ) : (
-            <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-muted-foreground">
-              <Camera className="h-16 w-16" />
-              <p>El monitoreo está desactivado.</p>
-            </div>
-          )}
+          <div className="relative h-full w-full">
+            <video ref={videoRef} className="h-full w-full object-cover" autoPlay muted playsInline style={{ display: isMonitoring ? 'block' : 'none' }} />
+            <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
+            
+            {isMonitoring ? (
+              <>
+                {isModelLoading && (
+                   <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-muted-foreground bg-black/50">
+                      <Loader2 className="h-12 w-12 animate-spin text-white" />
+                      <p className="text-white">Cargando modelo de IA...</p>
+                  </div>
+                )}
+                {hasCameraPermission === false && !isModelLoading &&(
+                  <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/80 text-white">
+                      <Camera className="h-16 w-16 text-destructive" />
+                      <p className="font-semibold">Acceso a la cámara denegado</p>
+                      <p className="text-sm text-center">Por favor, habilita los permisos en tu navegador.</p>
+                  </div>
+                )}
+                 {hasCameraPermission === null && !isModelLoading && (
+                   <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-muted-foreground">
+                      <Loader2 className="h-12 w-12 animate-spin" />
+                      <p>Iniciando cámara...</p>
+                  </div>
+                )}
+              </>
+            ) : (
+              <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-muted-foreground">
+                <Camera className="h-16 w-16" />
+                <p>El monitoreo está desactivado.</p>
+              </div>
+            )}
+          </div>
         </div>
       </CardContent>
     </Card>
