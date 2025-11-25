@@ -6,9 +6,9 @@ export function Logo({ className }: { className?: string }) {
       <Image 
         src="https://i.ibb.co/DPJt5wq1/Dark-Blue-And-White-Minimalist-Modern-Technology-Logo-1.png" 
         alt="COVI Logo" 
-        width={64} 
-        height={64}
-        className="h-full w-full object-contain" 
+        width={128} 
+        height={128}
+        className="h-full w-full object-contain rounded-lg" 
       />
     </div>
   );
