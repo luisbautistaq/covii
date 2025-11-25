@@ -32,7 +32,18 @@ export default function HistoryPage() {
 
     const unsubscribe = onSnapshot(eventsQuery, 
       (querySnapshot) => {
-        const eventsData = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as FatigueEvent));
+        const eventsData = querySnapshot.docs.map(doc => {
+            const data = doc.data();
+            return {
+              id: doc.id,
+              // Keep original fields, but format createdAt for display if needed
+              date: data.date,
+              time: data.time,
+              duration: data.duration,
+              userId: data.userId,
+              createdAt: data.createdAt // Keep the timestamp
+            } as FatigueEvent
+        });
         setEvents(eventsData);
         setLoading(false);
         setError(null);
