@@ -17,66 +17,53 @@ export default function MonitoringPanel({ isMonitoring }: MonitoringPanelProps) 
 
   useEffect(() => {
     let stream: MediaStream | null = null;
-    let isCancelled = false;
 
-    const getCameraPermission = async () => {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        if (!isCancelled) {
-          setHasCameraPermission(false);
-          toast({
-            variant: "destructive",
-            title: "Cámara no soportada",
-            description: "Tu navegador no soporta el acceso a la cámara.",
-          });
-        }
+    const enableCamera = async () => {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        setHasCameraPermission(false);
+        toast({
+          variant: "destructive",
+          title: "Cámara no soportada",
+          description: "Tu navegador no soporta el acceso a la cámara.",
+        });
         return;
       }
-
+      
+      setHasCameraPermission(null);
       try {
         stream = await navigator.mediaDevices.getUserMedia({ video: true });
-        if (!isCancelled) {
-          setHasCameraPermission(true);
-          if (videoRef.current) {
-            videoRef.current.srcObject = stream;
-          }
-        } else {
-          stream.getTracks().forEach(track => track.stop());
+        setHasCameraPermission(true);
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
         }
       } catch (error) {
         console.error("Error accessing camera:", error);
-        if (!isCancelled) {
-          setHasCameraPermission(false);
-          toast({
-            variant: "destructive",
-            title: "Acceso a la cámara denegado",
-            description: "Por favor, habilita los permisos de la cámara en tu navegador.",
-          });
-        }
+        setHasCameraPermission(false);
+        toast({
+          variant: "destructive",
+          title: "Acceso a la cámara denegado",
+          description: "Por favor, habilita los permisos de la cámara en tu navegador.",
+        });
       }
     };
 
-    const stopCamera = () => {
-      if (videoRef.current && videoRef.current.srcObject) {
-        const mediaStream = videoRef.current.srcObject as MediaStream;
-        mediaStream.getTracks().forEach(track => track.stop());
+    const disableCamera = () => {
+      if (videoRef.current?.srcObject) {
+        const currentStream = videoRef.current.srcObject as MediaStream;
+        currentStream.getTracks().forEach(track => track.stop());
         videoRef.current.srcObject = null;
-      }
-      if (stream) {
-        stream.getTracks().forEach(track => track.stop());
       }
     };
 
     if (isMonitoring) {
-      setHasCameraPermission(null);
-      getCameraPermission();
+      enableCamera();
     } else {
-      stopCamera();
+      disableCamera();
       setHasCameraPermission(null);
     }
 
     return () => {
-      isCancelled = true;
-      stopCamera();
+      disableCamera();
     };
   }, [isMonitoring, toast]);
 
