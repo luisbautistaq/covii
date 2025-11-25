@@ -73,6 +73,7 @@ export default function DashboardPage() {
         time: now.toLocaleTimeString('es-ES'),
         totalMicrosleeps: microSleeps,
         totalDrivingTime: formatDrivingTime(),
+        blinksPerMin: blinksPerMin,
         createdAt: serverTimestamp(),
       };
       await addDoc(collection(firestore, "driving-sessions"), sessionData);

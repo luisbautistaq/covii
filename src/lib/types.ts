@@ -1,3 +1,4 @@
+
 import { Timestamp } from 'firebase/firestore';
 
 export type FatigueEvent = {
@@ -10,4 +11,5 @@ export type FatigueEvent = {
   // Fields for driving session summary
   totalMicrosleeps?: number;
   totalDrivingTime?: string;
+  blinksPerMin?: number;
 };
