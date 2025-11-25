@@ -1,19 +1,33 @@
+"use client";
+
+import { useMemo } from 'react';
 import HistoryClientPage from "@/components/history/history-client-page";
-import { mockFatigueEvents } from "@/lib/data";
 import type { FatigueEvent } from "@/lib/types";
+import { useFirestore, useUser } from '@/firebase';
+import { collection, query, where, orderBy, onSnapshot } from 'firebase/firestore';
+import { useCollection } from 'react-firebase-hooks/firestore';
+import { Loader2 } from 'lucide-react';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 
-// This simulates fetching data from a database or local storage
-async function getFatigueEvents(): Promise<FatigueEvent[]> {
-  // In a real app, this would be an API call to Firestore
-  return new Promise((resolve) => {
-    setTimeout(() => {
-      resolve(mockFatigueEvents);
-    }, 500);
-  });
-}
+export default function HistoryPage() {
+  const firestore = useFirestore();
+  const user = useUser();
 
-export default async function HistoryPage() {
-  const events = await getFatigueEvents();
+  const eventsQuery = useMemo(() => {
+    if (!firestore || !user) return null;
+    return query(
+      collection(firestore, "fatigue-events"),
+      where("userId", "==", user.uid),
+      orderBy("createdAt", "desc")
+    );
+  }, [firestore, user]);
+
+  const [value, loading, error] = useCollection(eventsQuery);
+
+  const events: FatigueEvent[] = useMemo(() => 
+    value ? value.docs.map(doc => ({ id: doc.id, ...doc.data() } as FatigueEvent)) : [],
+    [value]
+  );
 
   return (
     <div className="space-y-8">
@@ -23,7 +37,20 @@ export default async function HistoryPage() {
           Revisa tus eventos de fatiga y obtén un resumen de tu actividad.
         </p>
       </div>
-      <HistoryClientPage initialEvents={events} />
+      {loading && (
+        <div className="flex items-center justify-center p-8">
+          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        </div>
+      )}
+      {error && (
+         <Alert variant="destructive">
+            <AlertTitle>Error al cargar el historial</AlertTitle>
+            <AlertDescription>
+              No se pudieron cargar los eventos de fatiga. Por favor, inténtalo de nuevo más tarde.
+            </AlertDescription>
+        </Alert>
+      )}
+      {!loading && !error && <HistoryClientPage initialEvents={events} />}
     </div>
   );
 }
