@@ -1,17 +1,24 @@
 import type {NextConfig} from 'next';
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  experimental: {
+    logging: {
+      level: "verbose",
+      fullUrl: true,
+      rules: [
+        {
+          // Silences the harmless "INFO: Created TensorFlow Lite XNNPACK delegate for CPU."
+          // message from MediaPipe that Next.js shows as an error.
+          exclude: /Created TensorFlow Lite XNNPACK delegate for CPU/
+        }
+      ]
+    },
+  },
   typescript: {
     ignoreBuildErrors: true,
   },
   eslint: {
     ignoreDuringBuilds: true,
-  },
-  logging: {
-    fetches: {
-      fullUrl: true,
-    },
   },
   images: {
     remotePatterns: [
