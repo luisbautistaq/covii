@@ -154,6 +154,15 @@ export default function MonitoringPanel({ isMonitoring, isBatterySaver, onBlinks
 
 
   const createFaceLandmarker = useCallback(async () => {
+    // Temporarily override console.error to suppress the harmless "XNNPACK" message
+    const originalConsoleError = console.error;
+    console.error = (...args) => {
+      if (args.length > 0 && typeof args[0] === 'string' && args[0].includes('XNNPACK')) {
+        return;
+      }
+      originalConsoleError(...args);
+    };
+
     try {
       setIsModelLoading(true);
       const vision = await FilesetResolver.forVisionTasks(
@@ -171,13 +180,16 @@ export default function MonitoringPanel({ isMonitoring, isBatterySaver, onBlinks
       faceLandmarker.current = landmarker;
       setIsModelLoading(false);
     } catch (error) {
-      console.error("Error creating FaceLandmarker: ", error);
+      originalConsoleError("Error creating FaceLandmarker: ", error);
       setIsModelLoading(false);
       toast({
         variant: "destructive",
         title: "Error de inicialización",
         description: "No se pudo cargar el modelo de detección facial.",
       });
+    } finally {
+      // Restore the original console.error function
+      console.error = originalConsoleError;
     }
   }, [toast]);
   
