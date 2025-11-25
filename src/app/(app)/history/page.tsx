@@ -14,13 +14,13 @@ export default function HistoryPage() {
   const user = useUser();
 
   const eventsQuery = useMemo(() => {
-    if (!firestore || !user) return null;
+    if (!firestore || !user?.uid) return null;
     return query(
       collection(firestore, "fatigue-events"),
       where("userId", "==", user.uid),
       orderBy("createdAt", "desc")
     );
-  }, [firestore, user]);
+  }, [firestore, user?.uid]);
 
   const [value, loading, error] = useCollection(eventsQuery);
 
@@ -28,6 +28,8 @@ export default function HistoryPage() {
     value ? value.docs.map(doc => ({ id: doc.id, ...doc.data() } as FatigueEvent)) : [],
     [value]
   );
+  
+  const isLoading = loading || user === undefined;
 
   return (
     <div className="space-y-8">
@@ -37,7 +39,7 @@ export default function HistoryPage() {
           Revisa tus eventos de fatiga y obtén un resumen de tu actividad.
         </p>
       </div>
-      {loading && (
+      {isLoading && (
         <div className="flex items-center justify-center p-8">
           <Loader2 className="h-8 w-8 animate-spin text-primary" />
         </div>
@@ -50,7 +52,7 @@ export default function HistoryPage() {
             </AlertDescription>
         </Alert>
       )}
-      {!loading && !error && <HistoryClientPage initialEvents={events} />}
+      {!isLoading && !error && <HistoryClientPage initialEvents={events} />}
     </div>
   );
 }
