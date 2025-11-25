@@ -11,15 +11,40 @@ import {
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { SidebarTrigger } from "@/components/ui/sidebar";
-import { LogOut, User } from "lucide-react";
+import { LogOut, User as UserIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { useAuth, useUser } from "@/firebase";
+import { signOut } from "firebase/auth";
+import { useToast } from "@/hooks/use-toast";
 
 export default function AppHeader() {
   const router = useRouter();
+  const auth = useAuth();
+  const user = useUser();
+  const { toast } = useToast();
 
-  const handleLogout = () => {
-    // TODO: Implement Firebase logout
-    router.push("/");
+  const handleLogout = async () => {
+    if (!auth) return;
+    try {
+      await signOut(auth);
+      toast({
+        title: "Sesión cerrada",
+        description: "Has cerrado sesión correctamente.",
+      });
+      router.push("/");
+    } catch (error) {
+      console.error("Logout error:", error);
+      toast({
+        variant: "destructive",
+        title: "Error",
+        description: "No se pudo cerrar la sesión.",
+      });
+    }
+  };
+
+  const getInitials = (email: string | null | undefined) => {
+    if (!email) return "U";
+    return email.charAt(0).toUpperCase();
   };
 
   return (
@@ -35,16 +60,16 @@ export default function AppHeader() {
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" className="relative h-8 w-8 rounded-full">
               <Avatar className="h-8 w-8">
-                <AvatarImage src="https://i.pravatar.cc/150?u=a042581f4e29026704d" alt="User" />
-                <AvatarFallback>U</AvatarFallback>
+                <AvatarImage src={user?.photoURL || undefined} alt={user?.email || "User"} />
+                <AvatarFallback>{getInitials(user?.email)}</AvatarFallback>
               </Avatar>
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <DropdownMenuLabel>Mi Cuenta</DropdownMenuLabel>
+            <DropdownMenuLabel>{user?.email || "Mi Cuenta"}</DropdownMenuLabel>
             <DropdownMenuSeparator />
-            <DropdownMenuItem>
-              <User className="mr-2" />
+            <DropdownMenuItem disabled>
+              <UserIcon className="mr-2" />
               <span>Perfil</span>
             </DropdownMenuItem>
             <DropdownMenuSeparator />
