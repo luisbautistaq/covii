@@ -60,7 +60,6 @@ export default function MonitoringPanel({ isMonitoring, isBatterySaver, onBlinks
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const animationFrameId = useRef<number | null>(null);
   const faceLandmarker = useRef<FaceLandmarker | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
   
   const [hasCameraPermission, setHasCameraPermission] = useState<boolean | null>(null);
   const [isModelLoading, setIsModelLoading] = useState(true);
@@ -80,8 +79,7 @@ export default function MonitoringPanel({ isMonitoring, isBatterySaver, onBlinks
 
   const predictWebcam = useCallback(() => {
     if (!faceLandmarker.current || !videoRef.current || !canvasRef.current || videoRef.current.paused || videoRef.current.ended) {
-      if (animationFrameId.current) cancelAnimationFrame(animationFrameId.current);
-      animationFrameId.current = null;
+      animationFrameId.current = requestAnimationFrame(predictWebcam);
       return;
     }
   
@@ -90,8 +88,7 @@ export default function MonitoringPanel({ isMonitoring, isBatterySaver, onBlinks
     const canvasCtx = canvas.getContext("2d");
   
     if (!canvasCtx) {
-      if (animationFrameId.current) cancelAnimationFrame(animationFrameId.current);
-      animationFrameId.current = null;
+      animationFrameId.current = requestAnimationFrame(predictWebcam);
       return;
     }
     
@@ -199,10 +196,7 @@ export default function MonitoringPanel({ isMonitoring, isBatterySaver, onBlinks
       }
       videoRef.current.srcObject = null;
     }
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((track) => track.stop());
-      streamRef.current = null;
-    }
+
     if (canvasRef.current) {
       const canvasCtx = canvasRef.current.getContext("2d");
       canvasCtx?.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height);
@@ -210,19 +204,18 @@ export default function MonitoringPanel({ isMonitoring, isBatterySaver, onBlinks
   }, []);
 
   const enableCameraAndStartPrediction = useCallback(async () => {
-      if (!navigator.mediaDevices?.getUserMedia || !isMonitoring || !faceLandmarker.current) {
+      if (!navigator.mediaDevices?.getUserMedia || !faceLandmarker.current) {
         return;
       }
       
-      setHasCameraPermission(null); // Reset permission state
+      setHasCameraPermission(null);
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 480 } } });
-        streamRef.current = stream;
         setHasCameraPermission(true);
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
           videoRef.current.onloadeddata = () => {
-             if (animationFrameId.current) {
+            if (animationFrameId.current) {
               cancelAnimationFrame(animationFrameId.current);
             }
             animationFrameId.current = requestAnimationFrame(predictWebcam);
@@ -237,7 +230,7 @@ export default function MonitoringPanel({ isMonitoring, isBatterySaver, onBlinks
           description: "Por favor, habilita los permisos de la cámara en tu navegador.",
         });
       }
-    }, [isMonitoring, toast, predictWebcam]);
+    }, [toast, predictWebcam]);
 
   useEffect(() => {
     if (isMonitoring && !isModelLoading) {
