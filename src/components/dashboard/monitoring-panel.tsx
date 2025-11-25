@@ -29,15 +29,22 @@ const euclideanDistance = (p1: NormalizedLandmark, p2: NormalizedLandmark) => {
 
 // Function to calculate the Eye Aspect Ratio (EAR)
 const getEAR = (landmarks: NormalizedLandmark[], eyeIndices: number[]) => {
+  // Get the landmark points from the eyeIndices
+  const eyePoints = eyeIndices.map(i => landmarks[i]);
+  if (eyePoints.some(p => p === undefined)) return 0;
+
   // vertical distances
-  const v1 = euclideanDistance(landmarks[eyeIndices[1]], landmarks[eyeIndices[7]]);
-  const v2 = euclideanDistance(landmarks[eyeIndices[2]], landmarks[eyeIndices[6]]);
-  const v3 = euclideanDistance(landmarks[eyeIndices[3]], landmarks[eyeIndices[5]]);
+  const v1 = euclideanDistance(eyePoints[1], eyePoints[15-8]); // 382, 385 for left; 7, 158 for right
+  const v2 = euclideanDistance(eyePoints[2], eyePoints[14-8]); // 381, 384 for left; 163, 159 for right
+  const v3 = euclideanDistance(eyePoints[3], eyePoints[13-8]); // 380, 386 for left; 144, 160 for right
+  
   // horizontal distance
-  const h = euclideanDistance(landmarks[eyeIndices[0]], landmarks[eyeIndices[4]]);
+  const h = euclideanDistance(eyePoints[0], eyePoints[8]); // 362, 263 for left; 33, 133 for right
+  
+  if (h === 0) return 0;
+  
   return (v1 + v2 + v3) / (3 * h);
 };
-
 
 interface MonitoringPanelProps {
   isMonitoring: boolean;
@@ -65,16 +72,20 @@ export default function MonitoringPanel({ isMonitoring, isBatterySaver, onBlinks
 
 
   const predictWebcam = useCallback(() => {
-    if (!faceLandmarker.current || !videoRef.current || videoRef.current.paused || videoRef.current.ended) {
+    if (!faceLandmarker.current || !videoRef.current || !canvasRef.current || videoRef.current.paused || videoRef.current.ended) {
       if (animationFrameId.current) cancelAnimationFrame(animationFrameId.current);
       return;
     }
-
+  
     const video = videoRef.current;
-    const canvas = canvasRef.current!;
-    const canvasCtx = canvas.getContext("2d")!;
+    const canvas = canvasRef.current;
+    const canvasCtx = canvas.getContext("2d");
+  
+    if (!canvasCtx) {
+      if (animationFrameId.current) cancelAnimationFrame(animationFrameId.current);
+      return;
+    }
     
-    // Set canvas dimensions
     if (video.videoWidth > 0 && (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight)) {
       canvas.width = video.videoWidth;
       canvas.height = video.videoHeight;
@@ -82,24 +93,22 @@ export default function MonitoringPanel({ isMonitoring, isBatterySaver, onBlinks
     
     const startTimeMs = performance.now();
     const results: FaceLandmarkerResult = faceLandmarker.current.detectForVideo(video, startTimeMs);
-
+  
     canvasCtx.save();
     canvasCtx.clearRect(0, 0, canvas.width, canvas.height);
-
+  
     if (results.faceLandmarks && results.faceLandmarks.length > 0) {
       const landmarks = results.faceLandmarks[0];
-      const drawingUtils = new DrawingUtils(canvasCtx);
-
-      // Draw face mesh if not in battery saver mode
+      
       if (!isBatterySaver) {
+        const drawingUtils = new DrawingUtils(canvasCtx);
         drawingUtils.drawConnectors(landmarks, FaceLandmarker.FACE_LANDMARKS_TESSELATION, { color: "#C0C0C070", lineWidth: 1 });
         drawingUtils.drawConnectors(landmarks, FaceLandmarker.FACE_LANDMARKS_RIGHT_EYE, { color: "var(--primary)", lineWidth: 2 });
         drawingUtils.drawConnectors(landmarks, FaceLandmarker.FACE_LANDMARKS_LEFT_EYE, { color: "var(--accent)", lineWidth: 2 });
       }
-
-      // --- Blink and Microsleep Detection Logic ---
-      const leftEar = getEAR(landmarks, LEFT_EYE_INDICES.map(i => landmarks[i]));
-      const rightEar = getEAR(landmarks, RIGHT_EYE_INDICES.map(i => landmarks[i]));
+      
+      const leftEar = getEAR(landmarks, LEFT_EYE_INDICES);
+      const rightEar = getEAR(landmarks, RIGHT_EYE_INDICES);
       const avgEar = (leftEar + rightEar) / 2.0;
 
       if (avgEar < EYE_ASPECT_RATIO_THRESHOLD) {
@@ -114,31 +123,27 @@ export default function MonitoringPanel({ isMonitoring, isBatterySaver, onBlinks
         frameCounter.current = 0;
         eyeClosedStartTime.current = null;
       }
-
-      // Check for microsleep
+  
       if (eyeClosedStartTime.current !== null) {
         const eyeClosedDuration = (performance.now() - eyeClosedStartTime.current) / 1000;
         if (eyeClosedDuration > MICROSLEEP_THRESHOLD_SECONDS) {
           onFatigueEvent(Math.round(eyeClosedDuration));
-          // Reset timer to avoid multiple triggers for the same event
-          eyeClosedStartTime.current = null; 
+          eyeClosedStartTime.current = null;
         }
       }
-
-       // Update blinks per minute every 60 seconds
-       const currentTime = performance.now();
-       if ((currentTime - lastBlinkResetTime.current) / 1000 >= 60) {
-         onBlinksChange(blinkCounter.current);
-         blinkCounter.current = 0; // Reset for the next minute
-         lastBlinkResetTime.current = currentTime;
-       }
-
+  
+      const currentTime = performance.now();
+      if ((currentTime - lastBlinkResetTime.current) / 1000 >= 60) {
+        onBlinksChange(blinkCounter.current);
+        blinkCounter.current = 0;
+        lastBlinkResetTime.current = currentTime;
+      }
     }
+  
     canvasCtx.restore();
-
+  
     animationFrameId.current = requestAnimationFrame(predictWebcam);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isBatterySaver, onFatigueEvent, onBlinksChange]);
+  }, [isBatterySaver, onBlinksChange, onFatigueEvent]);
 
 
   const createFaceLandmarker = useCallback(async () => {
@@ -207,8 +212,12 @@ export default function MonitoringPanel({ isMonitoring, isBatterySaver, onBlinks
         setHasCameraPermission(true);
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
-          // The 'playing' event will trigger the prediction loop
-          videoRef.current.play();
+          videoRef.current.addEventListener("loadeddata", () => {
+             if (animationFrameId.current) {
+              cancelAnimationFrame(animationFrameId.current);
+            }
+            animationFrameId.current = requestAnimationFrame(predictWebcam);
+          });
         }
       } catch (error) {
         console.error("Error accessing camera:", error);
@@ -219,7 +228,7 @@ export default function MonitoringPanel({ isMonitoring, isBatterySaver, onBlinks
           description: "Por favor, habilita los permisos de la cámara en tu navegador.",
         });
       }
-    }, [isMonitoring, toast]);
+    }, [isMonitoring, toast, predictWebcam]);
 
   useEffect(() => {
     if (isMonitoring && !isModelLoading) {
@@ -230,27 +239,11 @@ export default function MonitoringPanel({ isMonitoring, isBatterySaver, onBlinks
         setHasCameraPermission(null);
       }
     }
-    // Cleanup on unmount
+    
     return () => {
       stopPredictionAndCamera();
     };
   }, [isMonitoring, isModelLoading, enableCameraAndStartPrediction, stopPredictionAndCamera]);
-  
-  useEffect(() => {
-    const video = videoRef.current;
-    if (!video) return;
-
-    const handlePlay = () => {
-      if (animationFrameId.current) {
-          cancelAnimationFrame(animationFrameId.current);
-      }
-      animationFrameId.current = requestAnimationFrame(predictWebcam);
-    };
-
-    video.addEventListener('playing', handlePlay);
-
-    return () => video.removeEventListener('playing', handlePlay);
-  }, [predictWebcam]);
   
   return (
     <Card className="h-full">
