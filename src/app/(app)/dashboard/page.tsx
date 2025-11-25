@@ -2,8 +2,6 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { Switch } from "@/components/ui/switch";
-import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Power } from "lucide-react";
 import { addDoc, collection, serverTimestamp } from "firebase/firestore";
@@ -126,14 +124,6 @@ export default function DashboardPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-3xl font-bold tracking-tight">Tablero de Monitoreo</h1>
         <div className="flex items-center gap-4">
-          <div className="flex items-center space-x-2">
-            <Switch
-              id="battery-saver"
-              checked={isBatterySaver}
-              onCheckedChange={setIsBatterySaver}
-            />
-            <Label htmlFor="battery-saver">Modo Ahorro de Batería</Label>
-          </div>
           <Button
             variant={isMonitoring ? "destructive" : "default"}
             onClick={handleToggleMonitoring}
