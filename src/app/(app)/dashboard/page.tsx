@@ -26,7 +26,7 @@ export default function DashboardPage() {
   // Stats from monitoring panel
   const [blinksPerMin, setBlinksPerMin] = useState(0);
   const [microSleeps, setMicroSleeps] = useState(0);
-  const [drivingTime, setDrivingTime] = useState({ hours: 0, minutes: 0 });
+  const [drivingTime, setDrivingTime] = useState({ hours: 0, minutes: 0, seconds: 0 });
 
   const { toast } = useToast();
   const firestore = useFirestore();
@@ -38,18 +38,24 @@ export default function DashboardPage() {
       // Reset stats on start
       setBlinksPerMin(0);
       setMicroSleeps(0);
-      setDrivingTime({ hours: 0, minutes: 0 });
+      setDrivingTime({ hours: 0, minutes: 0, seconds: 0 });
 
       // Simulate driving time
       interval = setInterval(() => {
         setDrivingTime(prev => {
-          const newMinutes = prev.minutes + 1;
-          if (newMinutes === 60) {
-            return { hours: prev.hours + 1, minutes: 0 };
+          let { hours, minutes, seconds } = prev;
+          seconds++;
+          if (seconds === 60) {
+            seconds = 0;
+            minutes++;
           }
-          return { ...prev, minutes: newMinutes };
+          if (minutes === 60) {
+            minutes = 0;
+            hours++;
+          }
+          return { hours, minutes, seconds };
         });
-      }, 60000); // Update every minute
+      }, 1000); // Update every second
     } else {
        if (interval) {
         clearInterval(interval);
@@ -111,8 +117,8 @@ export default function DashboardPage() {
   };
   
   const formatDrivingTime = () => {
-    const { hours, minutes } = drivingTime;
-    return `${hours}h ${minutes.toString().padStart(2, '0')}m`;
+    const { hours, minutes, seconds } = drivingTime;
+    return `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
   };
 
   return (
