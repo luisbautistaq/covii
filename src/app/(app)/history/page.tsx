@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useEffect, useState } from 'react';
@@ -16,14 +17,17 @@ export default function HistoryPage() {
   const [error, setError] = useState<Error | null>(null);
 
   useEffect(() => {
-    if (!firestore || !user?.uid) {
-      if (user === null) {
-        setLoading(false);
-      }
-      return;
+    // Only proceed if we have a stable user and firestore instance.
+    if (!firestore || !user) {
+        // If the user is explicitly null (logged out), stop loading.
+        if (user === null) {
+            setLoading(false);
+        }
+        return;
     }
 
     setLoading(true);
+
     const eventsQuery = query(
       collection(firestore, "driving-sessions"),
       where("userId", "==", user.uid),
@@ -45,8 +49,8 @@ export default function HistoryPage() {
             } as FatigueEvent
         });
         setEvents(eventsData);
-        setLoading(false);
         setError(null);
+        setLoading(false);
       },
       (err) => {
         console.error("Error fetching fatigue events:", err);
@@ -55,10 +59,9 @@ export default function HistoryPage() {
       }
     );
 
+    // Cleanup subscription on unmount
     return () => unsubscribe();
-  }, [firestore, user]);
-
-  const isLoading = loading || user === undefined;
+  }, [firestore, user]); // Depend only on firestore and user
 
   return (
     <div className="space-y-8">
@@ -68,12 +71,12 @@ export default function HistoryPage() {
           Revisa tus sesiones de conducción y obtén un resumen de tu actividad.
         </p>
       </div>
-      {isLoading && (
+      {loading && (
         <div className="flex items-center justify-center p-8">
           <Loader2 className="h-8 w-8 animate-spin text-primary" />
         </div>
       )}
-      {error && (
+      {error && !loading && (
          <Alert variant="destructive">
             <AlertTitle>Error al cargar el historial</AlertTitle>
             <AlertDescription>
@@ -84,7 +87,8 @@ export default function HistoryPage() {
             </AlertDescription>
         </Alert>
       )}
-      {!isLoading && !error && <HistoryClientPage initialEvents={events} />}
+      {!loading && !error && <HistoryClientPage initialEvents={events} />}
     </div>
   );
 }
+
