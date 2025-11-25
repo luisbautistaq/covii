@@ -25,7 +25,7 @@ export default function HistoryPage() {
 
     setLoading(true);
     const eventsQuery = query(
-      collection(firestore, "fatigue-events"),
+      collection(firestore, "driving-sessions"),
       where("userId", "==", user.uid),
       orderBy("createdAt", "desc")
     );
@@ -36,12 +36,12 @@ export default function HistoryPage() {
             const data = doc.data();
             return {
               id: doc.id,
-              // Keep original fields, but format createdAt for display if needed
               date: data.date,
               time: data.time,
-              duration: data.duration,
+              totalDrivingTime: data.totalDrivingTime,
+              totalMicrosleeps: data.totalMicrosleeps,
               userId: data.userId,
-              createdAt: data.createdAt // Keep the timestamp
+              createdAt: data.createdAt
             } as FatigueEvent
         });
         setEvents(eventsData);
@@ -63,9 +63,9 @@ export default function HistoryPage() {
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="text-3xl font-bold tracking-tight">Historial de Eventos</h1>
+        <h1 className="text-3xl font-bold tracking-tight">Historial de Sesiones</h1>
         <p className="text-muted-foreground">
-          Revisa tus eventos de fatiga y obtén un resumen de tu actividad.
+          Revisa tus sesiones de conducción y obtén un resumen de tu actividad.
         </p>
       </div>
       {isLoading && (
@@ -79,7 +79,7 @@ export default function HistoryPage() {
             <AlertDescription>
               {error.message.includes('firestore/permission-denied') 
                ? "No tienes permiso para ver estos eventos."
-               : "No se pudieron cargar los eventos de fatiga. Es posible que el índice de la base de datos se esté creando. Por favor, inténtalo de nuevo en unos momentos."
+               : "No se pudieron cargar las sesiones. Es posible que el índice de la base de datos se esté creando. Por favor, inténtalo de nuevo en unos momentos."
               }
             </AlertDescription>
         </Alert>

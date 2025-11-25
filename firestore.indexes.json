@@ -2,7 +2,7 @@
 {
   "indexes": [
     {
-      "collectionGroup": "fatigue-events",
+      "collectionGroup": "driving-sessions",
       "queryScope": "COLLECTION",
       "fields": [
         {

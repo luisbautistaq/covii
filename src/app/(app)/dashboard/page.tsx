@@ -66,43 +66,53 @@ export default function DashboardPage() {
     };
   }, [isMonitoring]);
 
+  const saveDrivingSession = async () => {
+    if (!firestore || !user || (microSleeps === 0 && drivingTime.seconds < 1)) return;
+
+    try {
+      const now = new Date();
+      const sessionData = {
+        userId: user.uid,
+        date: now.toLocaleDateString('es-ES'),
+        time: now.toLocaleTimeString('es-ES'),
+        totalMicrosleeps: microSleeps,
+        totalDrivingTime: formatDrivingTime(),
+        createdAt: serverTimestamp(),
+      };
+      await addDoc(collection(firestore, "driving-sessions"), sessionData);
+      toast({
+        title: "Sesión de Conducción Guardada",
+        description: "El resumen de tu sesión ha sido guardado en el historial.",
+      });
+    } catch (error) {
+      console.error("Error saving driving session: ", error);
+      toast({
+        variant: "destructive",
+        title: "Error al guardar sesión",
+        description: "No se pudo registrar la sesión de conducción.",
+      });
+    }
+  };
+
 
   const handleToggleMonitoring = () => {
+    // If monitoring is currently ON, we are about to turn it OFF.
+    if (isMonitoring) {
+      saveDrivingSession();
+    }
+    
     setIsMonitoring(!isMonitoring);
     toast({
       title: `Monitoreo ${!isMonitoring ? "activado" : "desactivado"}`,
     });
   };
 
-  const handleFatigueEvent = async (durationInSeconds: number) => {
-    if (!firestore || !user || !isMonitoring) return;
+  const handleFatigueEvent = (durationInSeconds: number) => {
+    if (!isMonitoring) return;
 
     setFatigueAlertCount(prev => prev + 1);
     setShowFatigueAlert(true);
     setMicroSleeps(prev => prev + 1);
-    
-    try {
-      const now = new Date();
-      const eventData = {
-        userId: user.uid,
-        date: now.toLocaleDateString('es-ES'),
-        time: now.toLocaleTimeString('es-ES'),
-        duration: `${durationInSeconds}s`,
-        createdAt: serverTimestamp(),
-      };
-      await addDoc(collection(firestore, "fatigue-events"), eventData);
-      toast({
-        title: "Evento de Fatiga Registrado",
-        description: "El evento ha sido guardado en tu historial.",
-      });
-    } catch (error) {
-      console.error("Error saving fatigue event: ", error);
-      toast({
-        variant: "destructive",
-        title: "Error al guardar",
-        description: "No se pudo registrar el evento de fatiga.",
-      });
-    }
   };
 
   const onAlertDismiss = () => {
