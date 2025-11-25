@@ -8,7 +8,6 @@ export default function LoginPage() {
         <div className="mb-8 flex flex-col items-center gap-4">
           <Logo className="h-24 w-24 text-primary" />
           <div className="text-center">
-            <h1 className="text-3xl font-bold text-foreground">COVI</h1>
             <p className="text-muted-foreground">Tu copiloto virtual de confianza</p>
           </div>
         </div>
