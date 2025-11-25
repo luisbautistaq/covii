@@ -17,8 +17,6 @@ export default function HistoryPage() {
 
   useEffect(() => {
     if (!firestore || !user?.uid) {
-      // If user is not logged in, we might not want to query
-      // but we should stop loading if user is null (logged out)
       if (user === null) {
         setLoading(false);
       }
@@ -37,6 +35,7 @@ export default function HistoryPage() {
         const eventsData = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as FatigueEvent));
         setEvents(eventsData);
         setLoading(false);
+        setError(null);
       },
       (err) => {
         console.error("Error fetching fatigue events:", err);
@@ -45,7 +44,6 @@ export default function HistoryPage() {
       }
     );
 
-    // Cleanup subscription on unmount
     return () => unsubscribe();
   }, [firestore, user]);
 
@@ -68,7 +66,10 @@ export default function HistoryPage() {
          <Alert variant="destructive">
             <AlertTitle>Error al cargar el historial</AlertTitle>
             <AlertDescription>
-              No se pudieron cargar los eventos de fatiga. Por favor, inténtalo de nuevo más tarde.
+              {error.message.includes('firestore/permission-denied') 
+               ? "No tienes permiso para ver estos eventos."
+               : "No se pudieron cargar los eventos de fatiga. Es posible que el índice de la base de datos se esté creando. Por favor, inténtalo de nuevo en unos momentos."
+              }
             </AlertDescription>
         </Alert>
       )}
