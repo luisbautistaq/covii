@@ -57,7 +57,7 @@ export default function RestRecommendationDialog({
           } catch (error: any) {
             console.error("AI suggestion error:", error);
             let description = "No se pudieron obtener las sugerencias de descanso.";
-            if (error.message && error.message.includes('429')) {
+            if (error.message && (error.message.includes('429') || error.message.toLowerCase().includes('too many requests'))) {
               description = "Se ha excedido la cuota de la API. Por favor, inténtalo más tarde."
             }
             toast({
