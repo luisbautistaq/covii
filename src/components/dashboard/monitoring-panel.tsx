@@ -23,40 +23,17 @@ export default function MonitoringPanel({ isMonitoring }: MonitoringPanelProps) 
   const streamRef = useRef<MediaStream | null>(null);
   
   const [hasCameraPermission, setHasCameraPermission] = useState<boolean | null>(null);
+  const [isModelLoading, setIsModelLoading] = useState(true);
   const { toast } = useToast();
 
-  const createFaceLandmarker = useCallback(async () => {
-    try {
-      const vision = await FilesetResolver.forVisionTasks(
-        "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
-      );
-      const landmarker = await FaceLandmarker.createFromOptions(vision, {
-        baseOptions: {
-          modelAssetPath: `https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task`,
-          delegate: "GPU",
-        },
-        outputFaceBlendshapes: true,
-        runningMode: "VIDEO",
-        numFaces: 1,
-      });
-      faceLandmarker.current = landmarker;
-    } catch (error) {
-      console.error("Error creating FaceLandmarker: ", error);
-      toast({
-        variant: "destructive",
-        title: "Error de inicialización",
-        description: "No se pudo cargar el modelo de detección facial.",
-      });
-    }
-  }, [toast]);
-  
-  useEffect(() => {
-    createFaceLandmarker();
-  }, [createFaceLandmarker]);
-
   const predictWebcam = useCallback(() => {
-    if (!faceLandmarker.current || !videoRef.current || !canvasRef.current) {
-      animationFrameId.current = requestAnimationFrame(predictWebcam);
+    if (
+      !faceLandmarker.current ||
+      !videoRef.current ||
+      !canvasRef.current ||
+      videoRef.current.paused ||
+      videoRef.current.ended
+    ) {
       return;
     }
 
@@ -91,32 +68,27 @@ export default function MonitoringPanel({ isMonitoring }: MonitoringPanelProps) 
         drawingUtils.drawConnectors(
           landmarks,
           FaceLandmarker.FACE_LANDMARKS_RIGHT_EYE,
-          { color: "#FF3030" }
+          { color: "var(--color-primary)", lineWidth: 2 }
         );
         drawingUtils.drawConnectors(
           landmarks,
           FaceLandmarker.FACE_LANDMARKS_RIGHT_EYEBROW,
-          { color: "#FF3030" }
+          { color: "var(--color-primary)", lineWidth: 2 }
         );
         drawingUtils.drawConnectors(
           landmarks,
           FaceLandmarker.FACE_LANDMARKS_LEFT_EYE,
-          { color: "#30FF30" }
+          { color: "var(--color-accent)", lineWidth: 2 }
         );
         drawingUtils.drawConnectors(
           landmarks,
           FaceLandmarker.FACE_LANDMARKS_LEFT_EYEBROW,
-          { color: "#30FF30" }
+          { color: "var(--color-accent)", lineWidth: 2 }
         );
         drawingUtils.drawConnectors(
           landmarks,
           FaceLandmarker.FACE_LANDMARKS_FACE_OVAL,
-          { color: "#E0E0E0" }
-        );
-        drawingUtils.drawConnectors(
-          landmarks,
-          FaceLandmarker.FACE_LANDMARKS_LIPS,
-          { color: "#E0E0E0" }
+          { color: "#E0E0E0", lineWidth: 2 }
         );
       }
     }
@@ -125,26 +97,52 @@ export default function MonitoringPanel({ isMonitoring }: MonitoringPanelProps) 
     animationFrameId.current = requestAnimationFrame(predictWebcam);
   }, []);
 
+  const createFaceLandmarker = useCallback(async () => {
+    try {
+      setIsModelLoading(true);
+      const vision = await FilesetResolver.forVisionTasks(
+        "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+      );
+      const landmarker = await FaceLandmarker.createFromOptions(vision, {
+        baseOptions: {
+          modelAssetPath: `https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task`,
+          delegate: "GPU",
+        },
+        outputFaceBlendshapes: true,
+        runningMode: "VIDEO",
+        numFaces: 1,
+      });
+      faceLandmarker.current = landmarker;
+      setIsModelLoading(false);
+    } catch (error) {
+      console.error("Error creating FaceLandmarker: ", error);
+      setIsModelLoading(false);
+      toast({
+        variant: "destructive",
+        title: "Error de inicialización",
+        description: "No se pudo cargar el modelo de detección facial.",
+      });
+    }
+  }, [toast]);
+  
   useEffect(() => {
-    const enableCamera = async () => {
-      if (!navigator.mediaDevices?.getUserMedia) {
-        setHasCameraPermission(false);
-        toast({
-          variant: "destructive",
-          title: "Cámara no soportada",
-          description: "Tu navegador no soporta el acceso a la cámara.",
-        });
+    createFaceLandmarker();
+  }, [createFaceLandmarker]);
+
+  useEffect(() => {
+    const enableCameraAndStartPrediction = async () => {
+      if (!navigator.mediaDevices?.getUserMedia || !isMonitoring || faceLandmarker.current === null) {
         return;
       }
-
-      setHasCameraPermission(null); // Set to loading
+      
+      setHasCameraPermission(null);
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 480 } } });
         streamRef.current = stream;
         setHasCameraPermission(true);
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
-          videoRef.current.addEventListener("loadeddata", predictWebcam);
+          videoRef.current.play();
         }
       } catch (error) {
         console.error("Error accessing camera:", error);
@@ -157,20 +155,18 @@ export default function MonitoringPanel({ isMonitoring }: MonitoringPanelProps) 
       }
     };
 
-    const disableCamera = () => {
+    const stopPredictionAndCamera = () => {
       if (animationFrameId.current) {
         cancelAnimationFrame(animationFrameId.current);
         animationFrameId.current = null;
       }
       if (videoRef.current) {
-        videoRef.current.removeEventListener("loadeddata", predictWebcam);
+        videoRef.current.pause();
+        videoRef.current.srcObject = null;
       }
       if (streamRef.current) {
         streamRef.current.getTracks().forEach((track) => track.stop());
         streamRef.current = null;
-      }
-      if (videoRef.current) {
-        videoRef.current.srcObject = null;
       }
       if (canvasRef.current) {
         const canvasCtx = canvasRef.current.getContext("2d");
@@ -178,17 +174,35 @@ export default function MonitoringPanel({ isMonitoring }: MonitoringPanelProps) 
       }
     };
     
-    if (isMonitoring) {
-      enableCamera();
+    if (isMonitoring && !isModelLoading) {
+      enableCameraAndStartPrediction();
     } else {
-      disableCamera();
-      setHasCameraPermission(null);
+      stopPredictionAndCamera();
+      if (!isMonitoring) {
+        setHasCameraPermission(null);
+      }
     }
 
     return () => {
-      disableCamera();
+      stopPredictionAndCamera();
     };
-  }, [isMonitoring, toast, predictWebcam]);
+  }, [isMonitoring, isModelLoading, toast]);
+  
+  useEffect(() => {
+    const video = videoRef.current;
+    if (isMonitoring && video) {
+      const handlePlay = () => {
+        if (animationFrameId.current) {
+            cancelAnimationFrame(animationFrameId.current);
+        }
+        animationFrameId.current = requestAnimationFrame(predictWebcam);
+      };
+      
+      video.addEventListener('playing', handlePlay);
+
+      return () => video.removeEventListener('playing', handlePlay);
+    }
+  }, [isMonitoring, predictWebcam]);
   
   return (
     <Card className="h-full">
@@ -207,14 +221,20 @@ export default function MonitoringPanel({ isMonitoring }: MonitoringPanelProps) 
             <div className="relative h-full w-full">
               <video ref={videoRef} className="h-full w-full object-cover" autoPlay muted playsInline />
               <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
-              {hasCameraPermission === false && (
+              {isModelLoading && (
+                 <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-muted-foreground bg-black/50">
+                    <Loader2 className="h-12 w-12 animate-spin text-white" />
+                    <p className="text-white">Cargando modelo de IA...</p>
+                </div>
+              )}
+              {hasCameraPermission === false && !isModelLoading &&(
                 <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/80 text-white">
                     <Camera className="h-16 w-16 text-destructive" />
                     <p className="font-semibold">Acceso a la cámara denegado</p>
                     <p className="text-sm text-center">Por favor, habilita los permisos en tu navegador.</p>
                 </div>
               )}
-               {hasCameraPermission === null && (
+               {hasCameraPermission === null && !isModelLoading && (
                  <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-muted-foreground">
                     <Loader2 className="h-12 w-12 animate-spin" />
                     <p>Iniciando cámara...</p>
