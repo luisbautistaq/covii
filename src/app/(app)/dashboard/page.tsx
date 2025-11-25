@@ -5,7 +5,7 @@ import React, { useState, useEffect } from "react";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { AlertTriangle, Power } from "lucide-react";
+import { Power } from "lucide-react";
 import { addDoc, collection, serverTimestamp } from "firebase/firestore";
 
 import MonitoringPanel from "@/components/dashboard/monitoring-panel";
@@ -69,11 +69,6 @@ export default function DashboardPage() {
       title: `Monitoreo ${!isMonitoring ? "activado" : "desactivado"}`,
     });
   };
-
-  const simulateFatigueEvent = async () => {
-     if (!isMonitoring) return;
-    handleFatigueEvent(3); // Simulate a 3s microsleep
-  }
 
   const handleFatigueEvent = async (durationInSeconds: number) => {
     if (!firestore || !user || !isMonitoring) return;
@@ -160,15 +155,6 @@ export default function DashboardPage() {
           <StatsCard label="Tiempo de Conducción" value={isMonitoring ? formatDrivingTime() : "—"} />
           <EmergencyButton />
         </div>
-      </div>
-
-      {/* For demonstration purposes */}
-      <div className="rounded-lg border border-dashed p-4 text-center">
-        <p className="mb-2 text-sm text-muted-foreground">Zona de simulación</p>
-        <Button onClick={simulateFatigueEvent} disabled={!isMonitoring}>
-          <AlertTriangle className="mr-2 h-4 w-4" />
-          Simular Evento de Fatiga
-        </Button>
       </div>
 
       <FatigueAlert
