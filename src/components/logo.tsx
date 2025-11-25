@@ -8,7 +8,7 @@ export function Logo({ className }: { className?: string }) {
         alt="COVI Logo" 
         width={128} 
         height={128}
-        className="h-full w-full object-contain rounded-2xl" 
+        className="h-full w-full object-contain" 
         unoptimized
       />
     </div>
