@@ -31,9 +31,9 @@ export default function RestRecommendationDialog({
   const [currentLocation, setCurrentLocation] = useState<string | null>(null);
 
   useEffect(() => {
-    if (open) {
+    // Only fetch if the dialog is open and we don't already have suggestions.
+    if (open && suggestions.length === 0) {
       setIsLoading(true);
-      setSuggestions([]);
 
       navigator.geolocation.getCurrentPosition(
         async (position) => {
@@ -54,13 +54,18 @@ export default function RestRecommendationDialog({
               });
               onOpenChange(false); // Close dialog if no suggestions
             }
-          } catch (error) {
+          } catch (error: any) {
             console.error("AI suggestion error:", error);
+            let description = "No se pudieron obtener las sugerencias de descanso.";
+            if (error.message && error.message.includes('429')) {
+              description = "Se ha excedido la cuota de la API. Por favor, inténtalo más tarde."
+            }
             toast({
               variant: "destructive",
               title: "Error de IA",
-              description: "No se pudieron obtener las sugerencias de descanso.",
+              description: description,
             });
+            onOpenChange(false);
           } finally {
             setIsLoading(false);
           }
@@ -77,7 +82,11 @@ export default function RestRecommendationDialog({
         }
       );
     }
-  }, [open, fatigueAlertCount, onOpenChange, toast]);
+     // Reset suggestions when the dialog is closed.
+     if (!open) {
+      setTimeout(() => setSuggestions([]), 300);
+    }
+  }, [open, fatigueAlertCount, onOpenChange, toast, suggestions.length]);
   
   const getIconForSuggestion = (suggestion: string) => {
     const lowerCaseSuggestion = suggestion.toLowerCase();
