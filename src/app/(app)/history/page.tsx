@@ -4,7 +4,7 @@ import { useMemo } from 'react';
 import HistoryClientPage from "@/components/history/history-client-page";
 import type { FatigueEvent } from "@/lib/types";
 import { useFirestore, useUser } from '@/firebase';
-import { collection, query, where, orderBy, onSnapshot } from 'firebase/firestore';
+import { collection, query, where, orderBy } from 'firebase/firestore';
 import { useCollection } from 'react-firebase-hooks/firestore';
 import { Loader2 } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
