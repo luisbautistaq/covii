@@ -1,18 +1,15 @@
+import Image from "next/image";
+
 export function Logo({ className }: { className?: string }) {
   return (
-    <svg
-      className={className}
-      xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <title>COVI Logo</title>
-      <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
-      <circle cx="12" cy="12" r="3" />
-    </svg>
+    <div className={className}>
+      <Image 
+        src="https://i.ibb.co/DPJt5wq1/Dark-Blue-And-White-Minimalist-Modern-Technology-Logo-1.png" 
+        alt="COVI Logo" 
+        width={64} 
+        height={64}
+        className="h-full w-full object-contain" 
+      />
+    </div>
   );
 }
