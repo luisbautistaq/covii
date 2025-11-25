@@ -60,6 +60,7 @@ export default function MonitoringPanel({ isMonitoring, isBatterySaver, onBlinks
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const animationFrameId = useRef<number | null>(null);
   const faceLandmarker = useRef<FaceLandmarker | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
   
   const [hasCameraPermission, setHasCameraPermission] = useState<boolean | null>(null);
   const [isModelLoading, setIsModelLoading] = useState(true);
@@ -191,10 +192,11 @@ export default function MonitoringPanel({ isMonitoring, isBatterySaver, onBlinks
     }
     if (videoRef.current) {
       videoRef.current.pause();
-      if (videoRef.current.srcObject) {
-        (videoRef.current.srcObject as MediaStream).getTracks().forEach((track) => track.stop());
-      }
       videoRef.current.srcObject = null;
+    }
+    if (streamRef.current) {
+        streamRef.current.getTracks().forEach((track) => track.stop());
+        streamRef.current = null;
     }
 
     if (canvasRef.current) {
@@ -211,6 +213,7 @@ export default function MonitoringPanel({ isMonitoring, isBatterySaver, onBlinks
       setHasCameraPermission(null);
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 480 } } });
+        streamRef.current = stream;
         setHasCameraPermission(true);
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
