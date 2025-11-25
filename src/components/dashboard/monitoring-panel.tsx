@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useEffect, useRef, useState, useCallback } from "react";
@@ -30,20 +31,27 @@ const euclideanDistance = (p1: NormalizedLandmark, p2: NormalizedLandmark) => {
 // Function to calculate the Eye Aspect Ratio (EAR)
 const getEAR = (landmarks: NormalizedLandmark[], eyeIndices: number[]) => {
   // Get the landmark points from the eyeIndices
-  const eyePoints = eyeIndices.map(i => landmarks[i]);
-  if (eyePoints.some(p => p === undefined)) return 0;
+  // Vertical distances
+  const p1 = landmarks[eyeIndices[1]]; // Top-center
+  const p2 = landmarks[eyeIndices[5]]; // Top-center
+  const p3 = landmarks[eyeIndices[15-8]]; // Bottom-center
+  const p4 = landmarks[eyeIndices[13-8]]; // Bottom-center
+  
+  // Horizontal distance
+  const p5 = landmarks[eyeIndices[0]]; // Left corner
+  const p6 = landmarks[eyeIndices[8]]; // Right corner
 
-  // vertical distances
-  const v1 = euclideanDistance(eyePoints[1], eyePoints[15-8]); // 382, 385 for left; 7, 158 for right
-  const v2 = euclideanDistance(eyePoints[2], eyePoints[14-8]); // 381, 384 for left; 163, 159 for right
-  const v3 = euclideanDistance(eyePoints[3], eyePoints[13-8]); // 380, 386 for left; 144, 160 for right
+  if(!p1 || !p2 || !p3 || !p4 || !p5 || !p6) return 0;
+
+  const v1 = euclideanDistance(p1, p4);
+  const v2 = euclideanDistance(p2, p3);
   
   // horizontal distance
-  const h = euclideanDistance(eyePoints[0], eyePoints[8]); // 362, 263 for left; 33, 133 for right
+  const h = euclideanDistance(p5, p6);
   
   if (h === 0) return 0;
   
-  return (v1 + v2 + v3) / (3 * h);
+  return (v1 + v2) / (2 * h);
 };
 
 interface MonitoringPanelProps {
@@ -69,11 +77,17 @@ export default function MonitoringPanel({ isMonitoring, isBatterySaver, onBlinks
   const frameCounter = useRef(0);
   const eyeClosedStartTime = useRef<number | null>(null);
   const lastBlinkResetTime = useRef(performance.now());
+  
+  const propsRef = useRef({ onBlinksChange, onFatigueEvent, isBatterySaver });
+  useEffect(() => {
+    propsRef.current = { onBlinksChange, onFatigueEvent, isBatterySaver };
+  }, [onBlinksChange, onFatigueEvent, isBatterySaver]);
 
 
   const predictWebcam = useCallback(() => {
     if (!faceLandmarker.current || !videoRef.current || !canvasRef.current || videoRef.current.paused || videoRef.current.ended) {
       if (animationFrameId.current) cancelAnimationFrame(animationFrameId.current);
+      animationFrameId.current = null;
       return;
     }
   
@@ -83,6 +97,7 @@ export default function MonitoringPanel({ isMonitoring, isBatterySaver, onBlinks
   
     if (!canvasCtx) {
       if (animationFrameId.current) cancelAnimationFrame(animationFrameId.current);
+      animationFrameId.current = null;
       return;
     }
     
@@ -100,7 +115,7 @@ export default function MonitoringPanel({ isMonitoring, isBatterySaver, onBlinks
     if (results.faceLandmarks && results.faceLandmarks.length > 0) {
       const landmarks = results.faceLandmarks[0];
       
-      if (!isBatterySaver) {
+      if (!propsRef.current.isBatterySaver) {
         const drawingUtils = new DrawingUtils(canvasCtx);
         drawingUtils.drawConnectors(landmarks, FaceLandmarker.FACE_LANDMARKS_TESSELATION, { color: "#C0C0C070", lineWidth: 1 });
         drawingUtils.drawConnectors(landmarks, FaceLandmarker.FACE_LANDMARKS_RIGHT_EYE, { color: "var(--primary)", lineWidth: 2 });
@@ -127,14 +142,14 @@ export default function MonitoringPanel({ isMonitoring, isBatterySaver, onBlinks
       if (eyeClosedStartTime.current !== null) {
         const eyeClosedDuration = (performance.now() - eyeClosedStartTime.current) / 1000;
         if (eyeClosedDuration > MICROSLEEP_THRESHOLD_SECONDS) {
-          onFatigueEvent(Math.round(eyeClosedDuration));
+          propsRef.current.onFatigueEvent(Math.round(eyeClosedDuration));
           eyeClosedStartTime.current = null;
         }
       }
   
       const currentTime = performance.now();
       if ((currentTime - lastBlinkResetTime.current) / 1000 >= 60) {
-        onBlinksChange(blinkCounter.current);
+        propsRef.current.onBlinksChange(blinkCounter.current);
         blinkCounter.current = 0;
         lastBlinkResetTime.current = currentTime;
       }
@@ -143,7 +158,7 @@ export default function MonitoringPanel({ isMonitoring, isBatterySaver, onBlinks
     canvasCtx.restore();
   
     animationFrameId.current = requestAnimationFrame(predictWebcam);
-  }, [isBatterySaver, onBlinksChange, onFatigueEvent]);
+  }, []);
 
 
   const createFaceLandmarker = useCallback(async () => {
@@ -212,12 +227,12 @@ export default function MonitoringPanel({ isMonitoring, isBatterySaver, onBlinks
         setHasCameraPermission(true);
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
-          videoRef.current.addEventListener("loadeddata", () => {
+          videoRef.current.onloadeddata = () => {
              if (animationFrameId.current) {
               cancelAnimationFrame(animationFrameId.current);
             }
             animationFrameId.current = requestAnimationFrame(predictWebcam);
-          });
+          };
         }
       } catch (error) {
         console.error("Error accessing camera:", error);
@@ -236,7 +251,7 @@ export default function MonitoringPanel({ isMonitoring, isBatterySaver, onBlinks
     } else {
       stopPredictionAndCamera();
        if (!isMonitoring) {
-        setHasCameraPermission(null);
+        setHasCamerapermission(null);
       }
     }
     
@@ -296,3 +311,6 @@ export default function MonitoringPanel({ isMonitoring, isBatterySaver, onBlinks
     </Card>
   );
 }
+
+
+    
