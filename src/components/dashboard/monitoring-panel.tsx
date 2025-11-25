@@ -1,10 +1,15 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Camera, Loader2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import {
+  FaceLandmarker,
+  FilesetResolver,
+  DrawingUtils,
+} from "@mediapipe/tasks-vision";
 
 interface MonitoringPanelProps {
   isMonitoring: boolean;
@@ -12,12 +17,115 @@ interface MonitoringPanelProps {
 
 export default function MonitoringPanel({ isMonitoring }: MonitoringPanelProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const animationFrameId = useRef<number | null>(null);
+  const faceLandmarker = useRef<FaceLandmarker | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  
   const [hasCameraPermission, setHasCameraPermission] = useState<boolean | null>(null);
   const { toast } = useToast();
 
+  const createFaceLandmarker = useCallback(async () => {
+    try {
+      const vision = await FilesetResolver.forVisionTasks(
+        "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+      );
+      const landmarker = await FaceLandmarker.createFromOptions(vision, {
+        baseOptions: {
+          modelAssetPath: `https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task`,
+          delegate: "GPU",
+        },
+        outputFaceBlendshapes: true,
+        runningMode: "VIDEO",
+        numFaces: 1,
+      });
+      faceLandmarker.current = landmarker;
+    } catch (error) {
+      console.error("Error creating FaceLandmarker: ", error);
+      toast({
+        variant: "destructive",
+        title: "Error de inicialización",
+        description: "No se pudo cargar el modelo de detección facial.",
+      });
+    }
+  }, [toast]);
+  
   useEffect(() => {
-    let stream: MediaStream | null = null;
+    createFaceLandmarker();
+  }, [createFaceLandmarker]);
 
+  const predictWebcam = useCallback(() => {
+    if (!faceLandmarker.current || !videoRef.current || !canvasRef.current) {
+      animationFrameId.current = requestAnimationFrame(predictWebcam);
+      return;
+    }
+
+    const video = videoRef.current;
+    const canvas = canvasRef.current;
+    const canvasCtx = canvas.getContext("2d");
+
+    if (!canvasCtx) {
+      animationFrameId.current = requestAnimationFrame(predictWebcam);
+      return;
+    }
+
+    if (video.videoWidth > 0 && (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight)) {
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+    }
+    
+    const startTimeMs = performance.now();
+    const results = faceLandmarker.current.detectForVideo(video, startTimeMs);
+
+    canvasCtx.save();
+    canvasCtx.clearRect(0, 0, canvas.width, canvas.height);
+
+    if (results.faceLandmarks) {
+      const drawingUtils = new DrawingUtils(canvasCtx);
+      for (const landmarks of results.faceLandmarks) {
+        drawingUtils.drawConnectors(
+          landmarks,
+          FaceLandmarker.FACE_LANDMARKS_TESSELATION,
+          { color: "#C0C0C070", lineWidth: 1 }
+        );
+        drawingUtils.drawConnectors(
+          landmarks,
+          FaceLandmarker.FACE_LANDMARKS_RIGHT_EYE,
+          { color: "#FF3030" }
+        );
+        drawingUtils.drawConnectors(
+          landmarks,
+          FaceLandmarker.FACE_LANDMARKS_RIGHT_EYEBROW,
+          { color: "#FF3030" }
+        );
+        drawingUtils.drawConnectors(
+          landmarks,
+          FaceLandmarker.FACE_LANDMARKS_LEFT_EYE,
+          { color: "#30FF30" }
+        );
+        drawingUtils.drawConnectors(
+          landmarks,
+          FaceLandmarker.FACE_LANDMARKS_LEFT_EYEBROW,
+          { color: "#30FF30" }
+        );
+        drawingUtils.drawConnectors(
+          landmarks,
+          FaceLandmarker.FACE_LANDMARKS_FACE_OVAL,
+          { color: "#E0E0E0" }
+        );
+        drawingUtils.drawConnectors(
+          landmarks,
+          FaceLandmarker.FACE_LANDMARKS_LIPS,
+          { color: "#E0E0E0" }
+        );
+      }
+    }
+    canvasCtx.restore();
+
+    animationFrameId.current = requestAnimationFrame(predictWebcam);
+  }, []);
+
+  useEffect(() => {
     const enableCamera = async () => {
       if (!navigator.mediaDevices?.getUserMedia) {
         setHasCameraPermission(false);
@@ -28,13 +136,15 @@ export default function MonitoringPanel({ isMonitoring }: MonitoringPanelProps) 
         });
         return;
       }
-      
-      setHasCameraPermission(null);
+
+      setHasCameraPermission(null); // Set to loading
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ video: true });
+        const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+        streamRef.current = stream;
         setHasCameraPermission(true);
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
+          videoRef.current.addEventListener("loadeddata", predictWebcam);
         }
       } catch (error) {
         console.error("Error accessing camera:", error);
@@ -48,13 +158,26 @@ export default function MonitoringPanel({ isMonitoring }: MonitoringPanelProps) 
     };
 
     const disableCamera = () => {
-      if (videoRef.current?.srcObject) {
-        const currentStream = videoRef.current.srcObject as MediaStream;
-        currentStream.getTracks().forEach(track => track.stop());
+      if (animationFrameId.current) {
+        cancelAnimationFrame(animationFrameId.current);
+        animationFrameId.current = null;
+      }
+      if (videoRef.current) {
+        videoRef.current.removeEventListener("loadeddata", predictWebcam);
+      }
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((track) => track.stop());
+        streamRef.current = null;
+      }
+      if (videoRef.current) {
         videoRef.current.srcObject = null;
       }
+      if (canvasRef.current) {
+        const canvasCtx = canvasRef.current.getContext("2d");
+        canvasCtx?.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height);
+      }
     };
-
+    
     if (isMonitoring) {
       enableCamera();
     } else {
@@ -65,8 +188,8 @@ export default function MonitoringPanel({ isMonitoring }: MonitoringPanelProps) 
     return () => {
       disableCamera();
     };
-  }, [isMonitoring, toast]);
-
+  }, [isMonitoring, toast, predictWebcam]);
+  
   return (
     <Card className="h-full">
       <CardHeader className="flex flex-row items-center justify-between">
@@ -83,6 +206,7 @@ export default function MonitoringPanel({ isMonitoring }: MonitoringPanelProps) 
           {isMonitoring ? (
             <div className="relative h-full w-full">
               <video ref={videoRef} className="h-full w-full object-cover" autoPlay muted playsInline />
+              <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
               {hasCameraPermission === false && (
                 <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/80 text-white">
                     <Camera className="h-16 w-16 text-destructive" />
