@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
@@ -20,11 +20,41 @@ export default function DashboardPage() {
   const [isBatterySaver, setIsBatterySaver] = useState(false);
   const [showFatigueAlert, setShowFatigueAlert] = useState(false);
   const [showRestDialog, setShowRestDialog] = useState(false);
-  const [fatigueAlertCount, setFatigueAlertCount] = useState(3); // Start with 3 to trigger AI
-  
+  const [fatigueAlertCount, setFatigueAlertCount] = useState(0);
+
+  // Dynamic stats
+  const [blinksPerMin, setBlinksPerMin] = useState(22);
+  const [microSleeps, setMicroSleeps] = useState(1);
+  const [drivingTime, setDrivingTime] = useState({ hours: 2, minutes: 34 });
+
   const { toast } = useToast();
   const firestore = useFirestore();
   const user = useUser();
+  
+  useEffect(() => {
+    let interval: NodeJS.Timeout;
+    if (isMonitoring) {
+      // Simulate real-time data updates
+      interval = setInterval(() => {
+        setBlinksPerMin(Math.floor(Math.random() * (25 - 15 + 1)) + 15);
+        setDrivingTime(prev => {
+          const newMinutes = prev.minutes + 1;
+          if (newMinutes === 60) {
+            return { hours: prev.hours + 1, minutes: 0 };
+          }
+          return { ...prev, minutes: newMinutes };
+        });
+        // Occasionally trigger a microsleep
+        if (Math.random() < 0.05) {
+          setMicroSleeps(prev => prev + 1);
+          simulateFatigueEvent();
+        }
+      }, 5000); // Update every 5 seconds
+    }
+    return () => clearInterval(interval);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isMonitoring]);
+
 
   const handleToggleMonitoring = () => {
     setIsMonitoring(!isMonitoring);
@@ -34,7 +64,7 @@ export default function DashboardPage() {
   };
 
   const simulateFatigueEvent = async () => {
-    if (!firestore || !user) return;
+    if (!firestore || !user || !isMonitoring) return;
 
     setFatigueAlertCount(prev => prev + 1);
     setShowFatigueAlert(true);
@@ -65,9 +95,16 @@ export default function DashboardPage() {
 
   const onAlertDismiss = () => {
     setShowFatigueAlert(false);
-    if (fatigueAlertCount > 3) {
+    // Suggest rest after 3 alerts
+    if (fatigueAlertCount > 2) {
       setShowRestDialog(true);
+      setFatigueAlertCount(0); // Reset count after suggestion
     }
+  };
+  
+  const formatDrivingTime = () => {
+    const { hours, minutes } = drivingTime;
+    return `${hours}h ${minutes.toString().padStart(2, '0')}m`;
   };
 
   return (
@@ -99,10 +136,10 @@ export default function DashboardPage() {
         </div>
         <div className="flex flex-col gap-6">
           <div className="grid grid-cols-2 gap-6 sm:grid-cols-2">
-            <StatsCard label="Parpadeos/min" value={isMonitoring ? "22" : "—"} />
-            <StatsCard label="Microsueños" value={isMonitoring ? "1" : "—"} />
+            <StatsCard label="Parpadeos/min" value={isMonitoring ? blinksPerMin : "—"} />
+            <StatsCard label="Microsueños" value={isMonitoring ? microSleeps : "—"} />
           </div>
-          <StatsCard label="Tiempo de Conducción" value={isMonitoring ? "2h 34m" : "—"} />
+          <StatsCard label="Tiempo de Conducción" value={isMonitoring ? formatDrivingTime() : "—"} />
           <EmergencyButton />
         </div>
       </div>
@@ -110,7 +147,7 @@ export default function DashboardPage() {
       {/* For demonstration purposes */}
       <div className="rounded-lg border border-dashed p-4 text-center">
         <p className="mb-2 text-sm text-muted-foreground">Zona de simulación</p>
-        <Button onClick={simulateFatigueEvent}>
+        <Button onClick={simulateFatigueEvent} disabled={!isMonitoring}>
           <AlertTriangle className="mr-2 h-4 w-4" />
           Simular Evento de Fatiga
         </Button>
