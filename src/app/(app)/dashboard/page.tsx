@@ -8,8 +8,6 @@ import { addDoc, collection, serverTimestamp } from "firebase/firestore";
 
 import MonitoringPanel from "@/components/dashboard/monitoring-panel";
 import StatsCard from "@/components/dashboard/stats-card";
-import EmergencyButton from "@/components/dashboard/emergency-button";
-import RestRecommendationDialog from "@/components/dashboard/rest-recommendation-dialog";
 import FatigueAlert from "@/components/dashboard/fatigue-alert";
 import { useToast } from "@/hooks/use-toast";
 import { useFirestore, useUser } from "@/firebase";
@@ -18,9 +16,7 @@ export default function DashboardPage() {
   const [isMonitoring, setIsMonitoring] = useState(false);
   const [isBatterySaver, setIsBatterySaver] = useState(false);
   const [showFatigueAlert, setShowFatigueAlert] = useState(false);
-  const [showRestDialog, setShowRestDialog] = useState(false);
-  const [fatigueAlertCount, setFatigueAlertCount] = useState(0);
-
+  
   // Stats from monitoring panel
   const [blinksPerMin, setBlinksPerMin] = useState(0);
   const [microSleeps, setMicroSleeps] = useState(0);
@@ -110,18 +106,12 @@ export default function DashboardPage() {
   const handleFatigueEvent = (durationInSeconds: number) => {
     if (!isMonitoring) return;
 
-    setFatigueAlertCount(prev => prev + 1);
     setShowFatigueAlert(true);
     setMicroSleeps(prev => prev + 1);
   };
 
   const onAlertDismiss = () => {
     setShowFatigueAlert(false);
-    // Suggest rest after 2 alerts
-    if ((fatigueAlertCount + 1) > 2) {
-      setShowRestDialog(true);
-      setFatigueAlertCount(0); // Reset count after suggestion
-    }
   };
   
   const formatDrivingTime = () => {
@@ -159,18 +149,12 @@ export default function DashboardPage() {
             <StatsCard label="Microsueños" value={isMonitoring ? microSleeps : "—"} />
           </div>
           <StatsCard label="Tiempo de Conducción" value={isMonitoring ? formatDrivingTime() : "—"} />
-          <EmergencyButton />
         </div>
       </div>
 
       <FatigueAlert
         show={showFatigueAlert}
         onDismiss={onAlertDismiss}
-      />
-      <RestRecommendationDialog
-        open={showRestDialog}
-        onOpenChange={setShowRestDialog}
-        fatigueAlertCount={fatigueAlertCount}
       />
     </div>
   );
