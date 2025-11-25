@@ -17,7 +17,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useFirestore, useUser } from "@/firebase";
 
 export default function DashboardPage() {
-  const [isMonitoring, setIsMonitoring] = useState(true);
+  const [isMonitoring, setIsMonitoring] = useState(false);
   const [isBatterySaver, setIsBatterySaver] = useState(false);
   const [showFatigueAlert, setShowFatigueAlert] = useState(false);
   const [showRestDialog, setShowRestDialog] = useState(false);
