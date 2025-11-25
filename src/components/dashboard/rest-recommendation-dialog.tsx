@@ -11,7 +11,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Loader2, Hotel, GasStation, MapPin } from "lucide-react";
+import { Loader2, Hotel, Fuel, MapPin } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
 interface RestRecommendationDialogProps {
@@ -85,7 +85,7 @@ export default function RestRecommendationDialog({
       return <Hotel className="mr-3 h-5 w-5 text-primary" />;
     }
     if (lowerCaseSuggestion.includes("gas") || lowerCaseSuggestion.includes("grifo")) {
-      return <GasStation className="mr-3 h-5 w-5 text-primary" />;
+      return <Fuel className="mr-3 h-5 w-5 text-primary" />;
     }
     return <MapPin className="mr-3 h-5 w-5 text-primary" />;
   }
