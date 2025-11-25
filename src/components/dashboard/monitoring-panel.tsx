@@ -31,6 +31,7 @@ const RIGHT_EYE_INDICES = {
 
 // Function to calculate the euclidean distance between two points
 const euclideanDistance = (p1: NormalizedLandmark, p2: NormalizedLandmark) => {
+  if (!p1 || !p2) return 0;
   return Math.sqrt((p1.x - p2.x) ** 2 + (p1.y - p2.y) ** 2 + (p1.z - p2.z) ** 2);
 };
 
