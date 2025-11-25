@@ -16,6 +16,7 @@ export default function MonitoringPanel({ isMonitoring }: MonitoringPanelProps) 
   const { toast } = useToast();
 
   useEffect(() => {
+    let stream: MediaStream | null = null;
     let isCancelled = false;
 
     const getCameraPermission = async () => {
@@ -32,14 +33,13 @@ export default function MonitoringPanel({ isMonitoring }: MonitoringPanelProps) 
       }
 
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+        stream = await navigator.mediaDevices.getUserMedia({ video: true });
         if (!isCancelled) {
           setHasCameraPermission(true);
           if (videoRef.current) {
             videoRef.current.srcObject = stream;
           }
         } else {
-          // If component unmounted while getting permission, stop the stream.
           stream.getTracks().forEach(track => track.stop());
         }
       } catch (error) {
@@ -55,25 +55,28 @@ export default function MonitoringPanel({ isMonitoring }: MonitoringPanelProps) 
       }
     };
 
-    if (isMonitoring) {
-      setHasCameraPermission(null); // Reset state while loading
-      getCameraPermission();
-    } else {
+    const stopCamera = () => {
       if (videoRef.current && videoRef.current.srcObject) {
-        const stream = videoRef.current.srcObject as MediaStream;
-        stream.getTracks().forEach(track => track.stop());
+        const mediaStream = videoRef.current.srcObject as MediaStream;
+        mediaStream.getTracks().forEach(track => track.stop());
         videoRef.current.srcObject = null;
       }
+      if (stream) {
+        stream.getTracks().forEach(track => track.stop());
+      }
+    };
+
+    if (isMonitoring) {
+      setHasCameraPermission(null);
+      getCameraPermission();
+    } else {
+      stopCamera();
       setHasCameraPermission(null);
     }
 
     return () => {
       isCancelled = true;
-      if (videoRef.current && videoRef.current.srcObject) {
-        const stream = videoRef.current.srcObject as MediaStream;
-        stream.getTracks().forEach(track => track.stop());
-        videoRef.current.srcObject = null;
-      }
+      stopCamera();
     };
   }, [isMonitoring, toast]);
 
