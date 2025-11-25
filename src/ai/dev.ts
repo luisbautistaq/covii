@@ -1,1 +1,5 @@
-// Flows will be imported for their side effects in this file.
+import { config } from 'dotenv';
+config();
+
+import '@/ai/flows/suggest-nearby-rest-stops.ts';
+import '@/ai/flows/summarize-fatigue-events.ts';

@@ -1,3 +1,10 @@
 {
-  "placeholderImages": []
+  "placeholderImages": [
+    {
+      "id": "camera-feed",
+      "description": "Placeholder for camera feed",
+      "imageUrl": "https://images.unsplash.com/photo-1653060092287-47eb7352354b?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3NDE5ODJ8MHwxfHNlYXJjaHw3fHxwZXJzb24lMjBkcml2aW5nfGVufDB8fHx8MTc2MzkzNDc4Mnww&ixlib=rb-4.1.0&q=80&w=1080",
+      "imageHint": "person driving"
+    }
+  ]
 }
