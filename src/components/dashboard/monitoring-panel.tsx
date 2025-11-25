@@ -251,7 +251,7 @@ export default function MonitoringPanel({ isMonitoring, isBatterySaver, onBlinks
     } else {
       stopPredictionAndCamera();
        if (!isMonitoring) {
-        setHasCamerapermission(null);
+        setHasCameraPermission(null);
       }
     }
     

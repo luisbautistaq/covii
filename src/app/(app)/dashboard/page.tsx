@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState, useEffect } from "react";
@@ -32,7 +33,7 @@ export default function DashboardPage() {
   const user = useUser();
   
   useEffect(() => {
-    let interval: NodeJS.Timeout;
+    let interval: NodeJS.Timeout | undefined = undefined;
     if (isMonitoring) {
       // Reset stats on start
       setBlinksPerMin(0);
@@ -49,8 +50,16 @@ export default function DashboardPage() {
           return { ...prev, minutes: newMinutes };
         });
       }, 60000); // Update every minute
+    } else {
+       if (interval) {
+        clearInterval(interval);
+      }
     }
-    return () => clearInterval(interval);
+    return () => {
+      if (interval) {
+        clearInterval(interval);
+      }
+    };
   }, [isMonitoring]);
 
 
