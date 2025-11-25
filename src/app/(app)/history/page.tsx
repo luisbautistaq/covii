@@ -45,7 +45,8 @@ export default function HistoryPage() {
               totalDrivingTime: data.totalDrivingTime,
               totalMicrosleeps: data.totalMicrosleeps,
               userId: data.userId,
-              createdAt: data.createdAt
+              createdAt: data.createdAt,
+              blinksPerMin: data.blinksPerMin,
             } as FatigueEvent
         });
         setEvents(eventsData);
